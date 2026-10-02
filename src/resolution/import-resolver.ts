@@ -12,6 +12,7 @@ import { Language, Node } from '../types';
 import { UnresolvedRef, ResolvedRef, ResolutionContext, ImportMapping, ReExport } from './types';
 import { importsBoundTo, importsFrom, importsReadBy, pythonMemberImports } from './import-lookup';
 import { applyAliases, aliasAndBaseUrlCandidates } from './path-aliases';
+import { isNotebookPath, notebookCodeView } from '../extraction/notebook';
 import { extractLocalExportAliases } from './alias-binding';
 import { resolveWorkspaceImport, workspaceImportTargets, type WorkspaceImportTargets } from './workspace-packages';
 import { blankStringContents, stripCommentsForRegex, templateLiteralTextAt } from './strip-comments';
@@ -2304,10 +2305,11 @@ function resolvePhpIncludePath(
  * Extract import mappings from a file
  */
 export function extractImportMappings(
-  _filePath: string,
+  filePath: string,
   content: string,
   language: Language
 ): ImportMapping[] {
+  if (isNotebookPath(filePath)) content = notebookCodeView(content, filePath);
   // Each language's list is handed on as it is. Spread into a `push`, a
   // file of some hundred thousand imports overflowed the stack.
   if (language === 'typescript' || language === 'javascript' || language === 'tsx' || language === 'jsx' || language === 'arkts') {
@@ -2631,7 +2633,13 @@ function extractPythonImports(content: string): ImportMapping[] {
   // import X [as Y], … at module level. The mappings are the file's, so a
   // function-local import is left to its function: `import a.b as X` there
   // binds X in that function only (pythonFunctionModuleAlias).
-  const importRe = /^import[ \t]+((?:[^\n\\;]|\\\r?\n)+)/gm;
+  //
+  // A marimo notebook is the exception: each cell is a function, and a module
+  // one cell imports is handed to the cells that name it as a parameter, so an
+  // indented `import` there binds for the whole file.
+  const importRe = /\bmarimo\.App\(/.test(code)
+    ? /^[ \t]*import[ \t]+((?:[^\n\\;]|\\\r?\n)+)/gm
+    : /^import[ \t]+((?:[^\n\\;]|\\\r?\n)+)/gm;
   let match: RegExpExecArray | null;
   while ((match = importRe.exec(code)) !== null) {
     for (const raw of match[1]!.replace(/\\\r?\n/g, ' ').split(',')) {
@@ -4091,6 +4099,9 @@ export function pythonImportsInScope(ref: UnresolvedRef, imports: ImportMapping[
     const kept = imports.filter((m) => !binds(m) || m.isNamespace || moduleLevel.has(keyOf(m)));
     return kept.some(binds) ? kept : imports;
   }
+  // marimo hands a module one cell imported to the cells that take its name
+  // as a parameter, so there the parameter is the import, not a shadow of it.
+  if (binding === 'local' && marimoCellParameter(receiver, ref, context)) return imports;
   return imports.filter((m) => {
     if (!binds(m)) return true;
     if (binding === 'local') return false;
@@ -4100,6 +4111,24 @@ export function pythonImportsInScope(ref: UnresolvedRef, imports: ImportMapping[
     if ('module' in binding) return m.isNamespace && (m.localName === receiver ? m.source : receiver) === binding.module;
     return !m.isNamespace && m.source === binding.source && m.exportedName === binding.exportedName;
   });
+}
+
+/**
+ * Whether `name` is a parameter of the marimo cell (`@app.cell def _(name, …)`)
+ * a reference sits in. marimo runs each cell with the values other cells
+ * returned under those names, modules they imported among them.
+ */
+function marimoCellParameter(name: string, ref: UnresolvedRef, context: ResolutionContext): boolean {
+  const content = context.readFile(ref.filePath);
+  if (!content || !/\bmarimo\.App\(/.test(content)) return false;
+  const cell = context.getNodesInFile(ref.filePath)
+    .filter((n) => n.kind === 'function' && n.startLine <= ref.line && n.endLine >= ref.line)
+    .sort((a, b) => b.startLine - a.startLine)[0];
+  if (!cell) return false;
+  // The decorator may be inside the node's range or just above it.
+  const header = content.split('\n').slice(Math.max(0, cell.startLine - 4), cell.startLine + 8).join('\n');
+  const def = /@\w+\.cell\b[^\n]*\n(?:[ \t]*@[^\n]*\n)*[ \t]*(?:async[ \t]+)?def[ \t]+\w+[ \t]*\(([^)]*)\)/.exec(header);
+  return !!def && def[1]!.split(',').some((param) => param.trim().split(/[:=]/)[0]!.trim() === name);
 }
 
 /**
