@@ -23,8 +23,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixes
 
-- Python calls through a package's re-exports (`import pkg; pkg.func()` where `pkg/__init__.py` has `from pkg.module import func`) resolve to the definition, including parenthesized multi-line import lists.
-
+- A `-lab.N` build now replaces the background server an older release or an older lab build left running, as plain releases do for each other. Before, a lab build never did, so the old server kept answering after an upgrade.
 
 ## [1.6.7] - 2026-11-30
 

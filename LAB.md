@@ -33,3 +33,14 @@ npm ci && npm run build && npx vitest run --project engine
 ```
 
 Drop the shell commit if upstream has merged shell support.
+
+Upstream needs Node 22.12 to 24 (`mise exec node@24 -- npm ci`). On macOS 27 a
+kernel built with the release profile's `strip = "symbols"` does not load
+("mis-aligned LINKEDIT string pool"); for local tests build it with
+`CARGO_PROFILE_RELEASE_STRIP=false npm run build:kernel`, then run
+`CODEGRAPH_KERNEL_EXPECT=1 npx vitest run --project engine`.
+
+Since 1.6.3 upstream follows Python `__init__.py` re-exports itself, so the
+fork no longer carries its own. What it keeps in upstream's Python import code
+is the marimo exception (`marimoCellParameter`, and indented `import` in a
+file that creates a `marimo.App`), and `isOlderRelease` orders `-lab.N` builds.

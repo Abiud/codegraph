@@ -64,6 +64,16 @@ describe('isOlderRelease', () => {
     }
   });
 
+  it('orders lab builds after their release and by lab number', () => {
+    expect(isOlderRelease('1.6.2-lab.1', '1.6.7-lab.1')).toBe(true);
+    expect(isOlderRelease('1.6.7', '1.6.7-lab.1')).toBe(true);
+    expect(isOlderRelease('1.6.7-lab.1', '1.6.7-lab.2')).toBe(true);
+    expect(isOlderRelease('1.6.7-lab.2', '1.6.8')).toBe(true);
+    expect(isOlderRelease('1.6.7-lab.1', '1.6.7-lab.1')).toBe(false);
+    expect(isOlderRelease('1.6.7-lab.1', '1.6.7')).toBe(false);
+    expect(isOlderRelease('1.6.7-lab.x', '1.6.8')).toBe(false);
+  });
+
   it('lets at most one of two versions replace the other', () => {
     const versions = ['0.9.0', '1.6.1', '1.6.2', '1.6.10', '1.7.0', '2.0.0', '1.6.2-rc.1', '0.0.0-unknown'];
     for (const a of versions) {

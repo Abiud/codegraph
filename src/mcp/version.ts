@@ -45,17 +45,22 @@ export const CodeGraphPackageVersion = readPackageVersion();
  * "0.0.0-unknown" sentinel is never older. A daemon is replaced only by a
  * strictly newer release, so two installed versions can never take turns
  * stopping each other's daemon.
+ *
+ * Lab fork: a `MAJOR.MINOR.PATCH-lab.N` build also compares. It sorts after
+ * the plain release it is built on and by N among lab builds of that release,
+ * so the order stays total and an upgraded lab install replaces its daemon.
  */
 export function isOlderRelease(version: string, than: string): boolean {
   const a = parseRelease(version);
   const b = parseRelease(than);
   if (!a || !b) return false;
-  if (a[0] !== b[0]) return a[0] < b[0];
-  if (a[1] !== b[1]) return a[1] < b[1];
-  return a[2] < b[2];
+  for (let i = 0; i < 4; i++) {
+    if (a[i] !== b[i]) return a[i]! < b[i]!;
+  }
+  return false;
 }
 
-function parseRelease(version: string): [number, number, number] | null {
-  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+function parseRelease(version: string): [number, number, number, number] | null {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-lab\.(\d+))?$/.exec(version);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 0 : Number(m[4])] : null;
 }
